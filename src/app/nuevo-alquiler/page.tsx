@@ -4,9 +4,12 @@ import { IntakeForm } from "@/components/IntakeForm";
 
 export const dynamic = "force-dynamic";
 // El envío sube hasta 3 fotos a Blob y escribe en Airtable - el default de
-// Vercel (10s) se queda corto si alguna subida anda lenta. Ver intake.ts
-// para el resto de las mitigaciones (subida en paralelo, backup a Blob).
-export const maxDuration = 60;
+// Vercel (10s) se queda corto si alguna subida anda lenta. Subido de 60 a 90
+// junto con el límite de tamaño en next.config.ts: fotos de celular sin
+// comprimir tardan más en subir con buena señal, así que hace falta más
+// margen. Ver intake.ts para el resto de las mitigaciones (subida en
+// paralelo, backup a Blob).
+export const maxDuration = 90;
 
 const AVAILABLE_STATUS = "Disponible";
 

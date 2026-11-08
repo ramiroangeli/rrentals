@@ -2,22 +2,18 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   experimental: {
-    // Default es 1mb. El formulario de nuevo alquiler sube hasta 3 fotos en
-    // un solo submit, directo de la cámara del celular sin comprimir - una
-    // sola foto de un teléfono moderno ya puede pesar 8-12mb, así que con 2-3
-    // 10mb se quedaba corto.
+    // El límite real que importa es el de la infraestructura de Vercel: ahí
+    // arriba de los Server Actions, rechaza con 413 (FUNCTION_PAYLOAD_TOO_LARGE)
+    // cualquier request de más de ~4.3mb ANTES de que llegue a Next.js - y
+    // eso no se puede subir desde acá. Por eso FileInput.tsx comprime cada
+    // foto en el navegador antes de adjuntarla. Estos dos de abajo son solo
+    // un margen de seguridad por debajo de ese techo (el default de Next es
+    // 1mb para Server Actions y 10mb para lo que bufferea proxy.ts - son dos
+    // límites separados, hay que subir los dos).
     serverActions: {
-      bodySizeLimit: "50mb",
+      bodySizeLimit: "8mb",
     },
-    // Van las dos juntas a propósito: proxy.ts corre en (casi) todas las
-    // rutas, incluida /nuevo-alquiler, y Next.js bufferea el body de esa
-    // request ANTES de que llegue al Server Action - con su propio límite
-    // default de 10mb, separado del de arriba. Si solo se sube
-    // serverActions.bodySizeLimit, el body igual se trunca acá a los 10mb de
-    // siempre: el multipart queda inválido ("Unexpected end of form") y la
-    // request explota con 500 sin dejar rastro ni en los logs de la app ni
-    // en el backup de Blob.
-    proxyClientMaxBodySize: "50mb",
+    proxyClientMaxBodySize: "8mb",
   },
 };
 

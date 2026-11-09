@@ -1,13 +1,75 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
-import { submitIntake } from "@/app/actions/intake";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { submitIntake, type IntakeFormState } from "@/app/actions/intake";
 import type { Car } from "@/lib/airtable";
 import { FileInput } from "@/components/FileInput";
 
 const inputClass =
   "w-full rounded-xl border border-[#E8DFD0] bg-white px-3.5 py-3 text-base text-[#1E3A4C] placeholder:text-[#B9AC98] transition-colors focus:border-[#FF6F4C] focus:outline-none focus:ring-2 focus:ring-[#FF6F4C]/30";
 const labelClass = "mb-1.5 block text-sm font-semibold text-[#3E5566]";
+
+// Todo lo que NO sea una foto se guarda en localStorage a medida que el
+// cliente tipea, y se restaura si vuelve a abrir el formulario (recargó la
+// página, se le cerró el navegador, etc.) - así nunca depende de que el
+// envío salga bien a la primera para no perder lo que ya completó. Las fotos
+// quedan afuera a propósito: un <input type="file"> nunca se puede
+// re-popular por seguridad del navegador (ningún sitio puede "adivinar" un
+// archivo del disco del usuario), así que no hay forma de persistirlas acá -
+// y tampoco queremos documentos de identidad dando vueltas en el storage del
+// navegador más tiempo del necesario.
+const DRAFT_KEY = "rrentals-intake-draft-v1";
+const DRAFT_FIELDS = [
+  "firstName",
+  "lastName",
+  "dateOfBirth",
+  "nationality",
+  "phoneLocal",
+  "whatsapp",
+  "address",
+  "carId",
+  "rentalStartDate",
+  "licenceNumber",
+  "licenceIssuingCountry",
+  "licenceExpiry",
+  "passportNumber",
+  "qldCrn",
+  "licenceType",
+] as const;
+
+type Draft = Partial<Record<(typeof DRAFT_FIELDS)[number], string>>;
+
+function loadDraft(): Draft {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    // Modo privado, cuota llena, localStorage deshabilitado - no bloquea el form.
+    return {};
+  }
+}
+
+function saveDraft(form: HTMLFormElement) {
+  try {
+    const data = new FormData(form);
+    const draft: Draft = {};
+    for (const field of DRAFT_FIELDS) {
+      const value = data.get(field);
+      if (typeof value === "string" && value) draft[field] = value;
+    }
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch {
+    // Idem arriba - guardar el borrador es un extra, no algo de lo que depender.
+  }
+}
+
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // nada que hacer si ni el removeItem anda
+  }
+}
 
 function Field({
   label,
@@ -64,9 +126,75 @@ function Section({
 }
 
 export function IntakeForm({ cars, minStartDate }: { cars: Car[]; minStartDate: string }) {
-  const [state, action, pending] = useActionState(submitIntake, undefined);
+  const [state, setState] = useState<IntakeFormState>(undefined);
+  const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [licenceType, setLicenceType] = useState<"Australian" | "International">("Australian");
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  // Restaura el borrador recién en el cliente, después de montar - así el
+  // primer render coincide con el del servidor (sin esto, React tira un
+  // warning de hidratación porque el server nunca vio localStorage).
+  useEffect(() => {
+    const draft = loadDraft();
+    const form = formRef.current;
+    if (!form || Object.keys(draft).length === 0) return;
+
+    for (const field of DRAFT_FIELDS) {
+      const value = draft[field];
+      if (!value) continue;
+      const el = form.elements.namedItem(field);
+      if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) {
+        el.value = value;
+      }
+    }
+    // Sincroniza estado de React con algo externo (localStorage) después de
+    // montar - es exactamente el caso de uso que los effects cubren.
+    setLicenceType(draft.licenceType === "International" ? "International" : "Australian");
+    setRestoredDraft(true);
+  }, []);
+
+  useEffect(() => {
+    if (state?.success) clearDraft();
+  }, [state?.success]);
+
+  function handleFormChange() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      if (formRef.current) saveDraft(formRef.current);
+    }, 400);
+  }
+
+  function handleStartOver() {
+    clearDraft();
+    formRef.current?.reset();
+    setLicenceType("Australian");
+    setRestoredDraft(false);
+  }
+
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+
+    startTransition(async () => {
+      try {
+        const result = await submitIntake(undefined, formData);
+        setState(result);
+      } catch {
+        // Falla de red, timeout, lo que sea: NUNCA dejamos que esto navegue
+        // o recargue la página - a propósito no usamos <form action={...}>,
+        // que ante un fallo de infraestructura (ej. el 413 que rechazó este
+        // mismo formulario antes) puede terminar en una navegación nativa
+        // del navegador y borrar todo. Acá el error queda contenido en
+        // React: los campos y las fotos ya elegidas siguen intactos.
+        setState({
+          error:
+            "No pudimos enviar tu solicitud por un problema de conexión. Tus datos y fotos siguen acá - probá de nuevo en un momento.",
+        });
+      }
+    });
+  }
 
   if (state?.success) {
     return (
@@ -85,7 +213,20 @@ export function IntakeForm({ cars, minStartDate }: { cars: Car[]; minStartDate: 
   }
 
   return (
-    <form ref={formRef} action={action} className="space-y-4">
+    <form ref={formRef} onSubmit={handleSubmit} onChange={handleFormChange} className="space-y-4">
+      {restoredDraft && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-[#DCEBF5] px-4 py-2.5 text-xs font-medium text-[#1E3A4C]">
+          <span>We recovered the details you entered before. Please re-attach your photos.</span>
+          <button
+            type="button"
+            onClick={handleStartOver}
+            className="shrink-0 underline decoration-dotted underline-offset-2"
+          >
+            Start over
+          </button>
+        </div>
+      )}
+
       <Section number={1} badge="#DCEEE7" title="Personal details">
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name(s)">

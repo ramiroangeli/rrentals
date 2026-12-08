@@ -1,7 +1,11 @@
+import Link from "next/link";
 import type { CarFinancials } from "@/lib/financials";
 import { formatCurrency, formatDateAU } from "@/lib/format";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
 import { Stat } from "@/components/Stat";
+import { markCarAvailable } from "@/app/actions/cars";
+
+const AVAILABLE_STATUS = "Disponible";
 
 const ACCENTS = [
   "before:bg-teal-500",
@@ -57,9 +61,30 @@ export function CarDashboardCard({
     >
       <RegoBanner car={car} />
 
-      <h2 className="mb-3 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-        {car.rego} - {car.make} {car.model}
-      </h2>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <Link
+          href={`/dashboard/${car.id}`}
+          className="text-lg font-semibold text-zinc-900 hover:underline dark:text-zinc-50"
+        >
+          {car.rego} - {car.make} {car.model}
+        </Link>
+
+        {car.status === AVAILABLE_STATUS ? (
+          <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+            Disponible
+          </span>
+        ) : (
+          <form action={markCarAvailable}>
+            <input type="hidden" name="id" value={car.id} />
+            <button
+              type="submit"
+              className="shrink-0 rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600"
+            >
+              Marcar disponible
+            </button>
+          </form>
+        )}
+      </div>
 
       <div className="mb-4 grid grid-cols-2 gap-4">
         <Stat

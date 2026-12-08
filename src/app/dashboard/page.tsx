@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { verifySession } from "@/lib/dal";
 import { getCarFinancials, getFleetSummary, getPeriodMetrics } from "@/lib/financials";
 import { listAllTransactions } from "@/lib/airtable";
@@ -83,13 +82,12 @@ export default async function DashboardPage({
         )}
 
         {cars.map((car, index) => (
-          <Link key={car.id} href={`/dashboard/${car.id}`} className="block">
-            <CarDashboardCard
-              car={car}
-              accentIndex={index}
-              periodStats={periodByCarId?.get(car.id)}
-            />
-          </Link>
+          <CarDashboardCard
+            key={car.id}
+            car={car}
+            accentIndex={index}
+            periodStats={periodByCarId?.get(car.id)}
+          />
         ))}
       </div>
     </div>

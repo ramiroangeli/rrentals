@@ -279,6 +279,14 @@ const fetchCarsFull = unstable_cache(
 
 export const listCarsFull = cache(fetchCarsFull);
 
+// A diferencia del resto de "status" de este archivo (editado a mano en
+// Airtable, ver comentario arriba de fetchCarsFull), este sí lo escribe la
+// app - desde el botón "Marcar disponible" del dashboard.
+export async function updateCarStatus(id: string, status: string): Promise<void> {
+  await getBase()(TABLES.cars).update(id, { status }, { typecast: true });
+  revalidateTag("cars", { expire: 0 });
+}
+
 export type TransactionRecord = {
   carIds: string[];
   type: TransactionType;

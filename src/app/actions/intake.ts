@@ -6,6 +6,7 @@ import {
   createRenter,
   createContract,
   listCarsFull,
+  updateCarStatus,
   updateContractDocumentsUrl,
   appendContractNote,
   type CarFull,
@@ -14,6 +15,14 @@ import { renterDocsPrefix, uploadPrivateDocument, documentsPageUrl } from "@/lib
 import { todayISOBrisbane } from "@/lib/format";
 
 export type IntakeFormState = { error?: string; success?: boolean } | undefined;
+
+// En cuanto se genera un contrato para un auto (aunque quede "Pendiente" de
+// aprobar) lo sacamos de "Disponible" - si no, dos personas podrían aplicar
+// al mismo auto mientras la primera solicitud todavía no se revisó. Volver a
+// "Disponible" sigue siendo manual (botón en /dashboard), porque eso depende
+// de que el auto esté de verdad listo para el próximo inquilino (limpio,
+// etc.), no de un evento del sistema.
+const RENTED_STATUS = "Rented";
 
 function getString(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -206,6 +215,15 @@ export async function submitIntake(
       });
       contractRecordId = contract.id;
       contractIdStr = contract.contractId;
+
+      try {
+        await updateCarStatus(carId, RENTED_STATUS);
+      } catch (e) {
+        // Best-effort: el contrato ya está creado, no tiene sentido fallarle
+        // al cliente por esto. Si falla, el auto queda visible en el form
+        // público hasta que alguien lo note y lo marque a mano.
+        console.error("[intake] no se pudo marcar el auto como alquilado:", errorMessage(e));
+      }
     } catch (e) {
       pipelineError = `Airtable: ${errorMessage(e)}`;
     }
@@ -277,5 +295,7 @@ export async function submitIntake(
   }
 
   revalidatePath("/contratos");
+  revalidatePath("/dashboard");
+  revalidatePath("/nuevo-alquiler");
   return { success: true };
 }

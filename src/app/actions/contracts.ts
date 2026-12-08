@@ -2,11 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import {
+  getContract,
   updateContractBond,
   updateContractStatus,
   updateContractKmStart,
+  updateCarStatus,
   markContractReturned,
 } from "@/lib/airtable";
+
+// Mismo valor que usan intake.ts y actions/cars.ts para este mismo campo.
+const AVAILABLE_STATUS = "Disponible";
 
 export async function approveContract(formData: FormData): Promise<void> {
   const id = formData.get("id");
@@ -25,6 +30,18 @@ export async function rejectContract(formData: FormData): Promise<void> {
   if (typeof id !== "string" || !id) return;
 
   await updateContractStatus(id, "Rechazado");
+
+  // El intake marca el auto como alquilado apenas entra la solicitud (ver
+  // intake.ts); si se rechaza, nunca hubo alquiler real, así que el auto
+  // vuelve solo a estar disponible.
+  const contract = await getContract(id);
+  const carId = contract?.carIds[0];
+  if (carId) {
+    await updateCarStatus(carId, AVAILABLE_STATUS);
+    revalidatePath("/dashboard");
+    revalidatePath("/nuevo-alquiler");
+  }
+
   revalidatePath("/contratos");
 }
 

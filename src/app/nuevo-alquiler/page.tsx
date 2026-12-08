@@ -1,6 +1,8 @@
 import { listCarsFull } from "@/lib/airtable";
+import { isAuthenticated } from "@/lib/dal";
 import { todayISOBrisbane } from "@/lib/format";
 import { IntakeForm } from "@/components/IntakeForm";
+import { BackToAppButton } from "@/components/BackToAppButton";
 
 export const dynamic = "force-dynamic";
 // El envío sube hasta 3 fotos a Blob y escribe en Airtable - el default de
@@ -29,7 +31,7 @@ function WaveDivider() {
 }
 
 export default async function NuevoAlquilerPage() {
-  const cars = await listCarsFull();
+  const [cars, authed] = await Promise.all([listCarsFull(), isAuthenticated()]);
   const availableCars = cars
     .filter((car) => car.status === AVAILABLE_STATUS)
     .map(({ id, rego, make, model }) => ({ id, rego, make, model }));
@@ -46,6 +48,11 @@ export default async function NuevoAlquilerPage() {
             className="pointer-events-none absolute -bottom-16 -left-10 h-32 w-32 rounded-full bg-[#FDF0D5]/10"
             aria-hidden="true"
           />
+          {authed && (
+            <div className="relative text-left">
+              <BackToAppButton />
+            </div>
+          )}
           <p className="relative text-xs font-bold uppercase tracking-[0.3em] text-[#FF9E80]">
             Rrentals
           </p>

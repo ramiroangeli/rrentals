@@ -1,9 +1,9 @@
 import Link from "next/link";
-import type { CarFinancials } from "@/lib/financials";
+import { PAYMENT_DAYS, paymentDayLabel, type CarFinancials } from "@/lib/financials";
 import { formatCurrency, formatDateAU } from "@/lib/format";
 import { CategoryBreakdown } from "@/components/CategoryBreakdown";
 import { Stat } from "@/components/Stat";
-import { markCarAvailable } from "@/app/actions/cars";
+import { markCarAvailable, setCarPaymentDay } from "@/app/actions/cars";
 
 const AVAILABLE_STATUS = "Disponible";
 
@@ -13,6 +13,41 @@ const ACCENTS = [
   "before:bg-sky-500",
   "before:bg-rose-500",
 ] as const;
+
+// El día de pago cambia con cada cliente (y a veces a mitad del alquiler), por
+// eso se edita desde acá en vez de solo a mano en Airtable.
+function PaymentDayForm({ car }: { car: CarFinancials }) {
+  return (
+    <form action={setCarPaymentDay} className="mb-4 flex items-center gap-2 text-sm">
+      <input type="hidden" name="id" value={car.id} />
+      <label htmlFor={`payment-day-${car.id}`} className="text-zinc-500 dark:text-zinc-400">
+        Día de pago
+      </label>
+      <select
+        id={`payment-day-${car.id}`}
+        name="paymentDay"
+        defaultValue={car.paymentDay ?? ""}
+        className="rounded-lg border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+      >
+        {!car.paymentDay && <option value="">-</option>}
+        {PAYMENT_DAYS.map((day) => {
+          const label = paymentDayLabel(day);
+          return (
+            <option key={day} value={day}>
+              {label.charAt(0).toUpperCase() + label.slice(1)}
+            </option>
+          );
+        })}
+      </select>
+      <button
+        type="submit"
+        className="rounded-lg border border-zinc-300 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+      >
+        Guardar
+      </button>
+    </form>
+  );
+}
 
 function RegoBanner({ car }: { car: CarFinancials }) {
   const { regoStatus, regoExpiry } = car;
@@ -85,6 +120,8 @@ export function CarDashboardCard({
           </form>
         )}
       </div>
+
+      <PaymentDayForm car={car} />
 
       <div className="mb-4 grid grid-cols-2 gap-4">
         <Stat

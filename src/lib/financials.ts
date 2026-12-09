@@ -122,6 +122,9 @@ const WEEKDAY_LABEL: Record<string, string> = {
   S: "sábado",
 };
 
+// Opciones del selector de día de pago, en el orden de la semana laboral.
+export const PAYMENT_DAYS = ["L", "M", "X", "J", "V", "S", "D"] as const;
+
 function toISODate(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");

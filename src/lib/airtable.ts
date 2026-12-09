@@ -230,7 +230,7 @@ export type CarFull = {
   regoExpiry: string | null; // YYYY-MM-DD
   totalInvested: number;
   purchaseDate: string | null; // YYYY-MM-DD
-  paymentDay: string | null; // "Lunes".."Domingo"
+  paymentDay: string | null; // "L".."D" (ver PAYMENT_DAYS en financials.ts)
   status: string | null; // "Rented", "Disponible", etc. - se edita a mano en Airtable
 };
 
@@ -284,6 +284,13 @@ export const listCarsFull = cache(fetchCarsFull);
 // app - desde el botón "Marcar disponible" del dashboard.
 export async function updateCarStatus(id: string, status: string): Promise<void> {
   await getBase()(TABLES.cars).update(id, { status }, { typecast: true });
+  revalidateTag("cars", { expire: 0 });
+}
+
+// Lo escribe la app desde la aprobación de un contrato y desde el selector de
+// día de pago de cada auto en el dashboard.
+export async function updateCarPaymentDay(id: string, paymentDay: string): Promise<void> {
+  await getBase()(TABLES.cars).update(id, { payment_day: paymentDay });
   revalidateTag("cars", { expire: 0 });
 }
 
@@ -594,8 +601,17 @@ export async function updateContractStatus(id: string, status: string): Promise<
   revalidateTag("contracts", { expire: 0 });
 }
 
-export async function updateContractBond(id: string, bond: number): Promise<void> {
-  await getBase()(TABLES.contracts).update(id, { bond });
+// Tarifa semanal y bond se definen juntos al aprobar el contrato - el intake
+// solo precarga weekly_rate con la tarifa del auto.
+export async function updateContractTerms(
+  id: string,
+  terms: { weeklyRate?: number; bond?: number }
+): Promise<void> {
+  const fields: Airtable.FieldSet = {};
+  if (terms.weeklyRate !== undefined) fields.weekly_rate = terms.weeklyRate;
+  if (terms.bond !== undefined) fields.bond = terms.bond;
+  if (Object.keys(fields).length === 0) return;
+  await getBase()(TABLES.contracts).update(id, fields);
   revalidateTag("contracts", { expire: 0 });
 }
 

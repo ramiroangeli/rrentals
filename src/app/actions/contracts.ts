@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import {
   getContract,
-  updateContractBond,
+  updateContractTerms,
+  updateCarPaymentDay,
   updateContractStatus,
   updateContractKmStart,
   updateCarStatus,
   markContractReturned,
 } from "@/lib/airtable";
+import { PAYMENT_DAYS } from "@/lib/financials";
 
 // Mismo valor que usan intake.ts y actions/cars.ts para este mismo campo.
 const AVAILABLE_STATUS = "Disponible";
@@ -17,11 +19,32 @@ export async function approveContract(formData: FormData): Promise<void> {
   const id = formData.get("id");
   if (typeof id !== "string" || !id) return;
 
-  const bond = Number(formData.get("bond"));
-  if (Number.isFinite(bond) && bond >= 0) {
-    await updateContractBond(id, bond);
-  }
+  // Un campo vacío llega como "" y Number("") es 0 - se ignora en vez de
+  // pisar el valor guardado con 0.
+  const toAmount = (raw: FormDataEntryValue | null): number | undefined => {
+    if (typeof raw !== "string" || raw.trim() === "") return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+
+  await updateContractTerms(id, {
+    weeklyRate: toAmount(formData.get("weeklyRate")),
+    bond: toAmount(formData.get("bond")),
+  });
   await updateContractStatus(id, "Active");
+
+  // El día de pago vive en el auto (de ahí lo leen las alarmas de cobro), y
+  // cada auto tiene un solo cliente activo a la vez.
+  const paymentDay = formData.get("paymentDay");
+  if (typeof paymentDay === "string" && (PAYMENT_DAYS as readonly string[]).includes(paymentDay)) {
+    const contract = await getContract(id);
+    const carId = contract?.carIds[0];
+    if (carId) {
+      await updateCarPaymentDay(carId, paymentDay);
+      revalidatePath("/dashboard");
+    }
+  }
+
   revalidatePath("/contratos");
 }
 
